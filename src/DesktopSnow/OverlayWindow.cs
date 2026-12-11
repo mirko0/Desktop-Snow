@@ -137,6 +137,16 @@ internal sealed class SnowView : FrameworkElement
     private static readonly Brush Stick = Freeze(new SolidColorBrush(Color.FromRgb(110, 70, 40)));
     private static readonly Brush Scarf = Freeze(new SolidColorBrush(Color.FromRgb(200, 40, 50)));
     private static readonly Brush HatBand = Freeze(new SolidColorBrush(Color.FromRgb(180, 30, 40)));
+    private static readonly Brush TruckBody = Freeze(new SolidColorBrush(Color.FromRgb(242, 168, 28)));
+    private static readonly Brush TruckCab = Freeze(new SolidColorBrush(Color.FromRgb(226, 120, 20)));
+    private static readonly Brush TruckGlass = Freeze(new SolidColorBrush(Color.FromRgb(170, 210, 240)));
+    private static readonly Brush TruckDark = Freeze(new SolidColorBrush(Color.FromRgb(45, 48, 55)));
+    private static readonly Brush TruckBlade = Freeze(new SolidColorBrush(Color.FromRgb(200, 205, 212)));
+    private static readonly Brush TruckStripe = Freeze(new SolidColorBrush(Color.FromRgb(30, 30, 34)));
+    private static readonly Brush HubCap = Freeze(new SolidColorBrush(Color.FromRgb(170, 175, 185)));
+    private static readonly Brush BeaconOn = Freeze(new SolidColorBrush(Color.FromRgb(255, 140, 0)));
+    private static readonly Brush BeaconGlow = Freeze(new SolidColorBrush(Color.FromArgb(90, 255, 160, 40)));
+    private static readonly Brush BeaconOff = Freeze(new SolidColorBrush(Color.FromRgb(150, 80, 20)));
     private const string GameHint = "Igra sa snegom:  levi klik i vuci = grudva (kotrljaj je po snegu da raste)  ·  pusti = baci  ·  "
         + "tri grudve jedna na drugu = sneško  ·  desni klik = lopata  ·  Esc = kraj";
     private FormattedText? hintCache;
@@ -184,6 +194,7 @@ internal sealed class SnowView : FrameworkElement
 
         DrawPiles(dc, b, mon.Scale);
         DrawBalls(dc, b);
+        DrawPlows(dc, b);
         DrawFlakes(dc, b);
 
         dc.Pop();
@@ -305,6 +316,74 @@ internal sealed class SnowView : FrameworkElement
                     ball.Y + ball.R < bounds.Top || ball.Y - ball.R * 3 > bounds.Bottom) continue;
                 DrawBall(dc, ball);
             }
+        }
+    }
+
+    private void DrawPlows(DrawingContext dc, Native.RECT bounds)
+    {
+        foreach (var p in engine.Plows)
+        {
+            var surf = p.On;
+            if (p.X < bounds.Left - 40 * p.Scale || p.X > bounds.Right + 40 * p.Scale ||
+                p.Y < bounds.Top || p.Y > bounds.Bottom) continue;
+            int col = (int)((p.X - surf.Rect.Left) / surf.ColPx);
+            // Ako je baš to mesto prekriveno drugim prozorom, ne crtamo kamion preko njega.
+            if (col >= 0 && col < surf.Cols && !surf.Visible[col]) continue;
+            DrawPlow(dc, p);
+        }
+    }
+
+    /// <summary>Mali narandžasti kamion sa raonikom i rotacionim svetlom. Jedinica u = 1 DIP.</summary>
+    private static void DrawPlow(DrawingContext dc, Plow p)
+    {
+        double u = p.Scale, d = p.Dir, x0 = p.X, y0 = p.Y;
+        // Pomoćne funkcije: x u "kamion" koordinatama (napred je +), y nagore je -.
+        Rect R(double xa, double xb, double ya, double yb)
+        {
+            double a = x0 + d * xa * u, b = x0 + d * xb * u;
+            return new Rect(Math.Min(a, b), y0 + ya * u, Math.Abs(b - a), (yb - ya) * u);
+        }
+        Point P(double x, double y) => new(x0 + d * x * u, y0 + y * u);
+
+        double bounce = Math.Sin(p.Time * 18) * 0.35;
+        dc.PushTransform(new TranslateTransform(0, bounce * u));
+
+        // Šasija, sanduk, kabina.
+        dc.DrawRectangle(TruckDark, null, R(-18, 13, -6.5, -3));
+        dc.DrawRoundedRectangle(TruckBody, null, R(-18, 1.5, -14, -5.5), 1.2 * u, 1.2 * u);
+        dc.DrawRectangle(TruckStripe, null, R(-18, 1.5, -8.5, -7.3));
+        dc.DrawRoundedRectangle(TruckCab, null, R(2, 13, -17, -5.5), 2 * u, 2 * u);
+        dc.DrawRoundedRectangle(TruckGlass, null, R(6.5, 11.8, -15.3, -10.5), 1 * u, 1 * u);
+
+        // Raonik ispred kabine: zakošena ploča.
+        var blade = new StreamGeometry();
+        using (var g = blade.Open())
+        {
+            g.BeginFigure(P(13.5, -9.5), true, true);
+            g.LineTo(P(16, -10.5), true, false);
+            g.LineTo(P(19.5, 0.3), true, false);
+            g.LineTo(P(13.5, 0.3), true, false);
+        }
+        blade.Freeze();
+        dc.DrawGeometry(TruckBlade, new Pen(TruckDark, 0.8 * u), blade);
+
+        // Rotaciono svetlo.
+        bool on = Math.Sin(p.Time * 10) > 0;
+        var beacon = P(7.5, -18.8);
+        if (on) dc.DrawEllipse(BeaconGlow, null, beacon, 4.2 * u, 4.2 * u);
+        dc.DrawEllipse(on ? BeaconOn : BeaconOff, null, beacon, 1.8 * u, 1.8 * u);
+
+        dc.Pop();
+
+        // Točkovi (bez poskakivanja), sa krakom koji se okreće.
+        double spin = p.X / (3.5 * u);
+        foreach (double wx in new[] { -11.0, 7.5 })
+        {
+            var c = P(wx, -3.3);
+            dc.DrawEllipse(TruckDark, null, c, 3.5 * u, 3.5 * u);
+            dc.DrawEllipse(HubCap, null, c, 1.4 * u, 1.4 * u);
+            var spoke = new Point(c.X + Math.Cos(spin) * 2.6 * u, c.Y + Math.Sin(spin) * 2.6 * u);
+            dc.DrawEllipse(HubCap, null, spoke, 0.6 * u, 0.6 * u);
         }
     }
 

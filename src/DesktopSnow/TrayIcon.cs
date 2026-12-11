@@ -12,7 +12,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly NotifyIcon icon;
     private readonly ToolStripMenuItem enabledItem;
     private readonly ToolStripMenuItem slaboItem, srednjeItem, mecavaItem;
-    private readonly ToolStripMenuItem statsItem, compatItem, gameItem;
+    private readonly ToolStripMenuItem statsItem, compatItem, gameItem, plowsItem;
     private readonly Icon iconImage;
 
     public TrayIcon(SnowController controller)
@@ -35,6 +35,10 @@ internal sealed class TrayIcon : IDisposable
             ShortcutKeyDisplayString = "Ctrl+Alt+G",
         };
         var shakeItem = new ToolStripMenuItem("Otresi sneg sa prozora", null, (_, _) => controller.ShakeOff());
+        plowsItem = new ToolStripMenuItem("Čistači snega sami dolaze", null, (_, _) => controller.TogglePlows());
+        var sendPlowsItem = new ToolStripMenuItem("Pošalji čistače odmah", null, (_, _) => controller.SendPlows());
+        var plowMenu = new ToolStripMenuItem("Čistači snega");
+        plowMenu.DropDownItems.AddRange(new ToolStripItem[] { plowsItem, sendPlowsItem });
 
         statsItem = new ToolStripMenuItem("Prikaži FPS i CPU", null, (_, _) => controller.ToggleStats());
         compatItem = new ToolStripMenuItem("Kompatibilni režim crtanja (sporiji)", null, (_, _) => controller.ToggleCompatRender());
@@ -49,6 +53,7 @@ internal sealed class TrayIcon : IDisposable
             intensityMenu,
             gameItem,
             shakeItem,
+            plowMenu,
             advancedMenu,
             new ToolStripSeparator(),
             exitItem,
@@ -74,6 +79,7 @@ internal sealed class TrayIcon : IDisposable
         srednjeItem.Checked = s.Intensity == Intensity.Srednje;
         mecavaItem.Checked = s.Intensity == Intensity.Mecava;
         statsItem.Checked = s.ShowStats;
+        plowsItem.Checked = s.Plows;
         gameItem.Checked = controller.GameMode;
         compatItem.Checked = s.CompatRender;
         icon.Text = s.Enabled ? "Sneg na desktopu" : "Sneg na desktopu (pauza)";

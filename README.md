@@ -20,10 +20,13 @@ Prozor sa snegom je providan i klikovi prolaze kroz njega, tako da normalno radi
   - Desni klik: lopata. Drži i prevlači preko snega da ga baciš, a desni klik na grudvu je razbije.
   - Kad pomeriš ili zatvoriš prozor, grudve i sneško sa njega padnu.
   - **Esc** ili ponovo **Ctrl+Alt+G**: kraj igre, klikovi opet prolaze do prozora.
+- **Čistači snega**: kad se na taskbaru ili na vrhu širokog prozora nakupi dosta snega, sam dođe mali narandžasti kamion sa raonikom i rotacionim svetlom. Prođe s kraja na kraj, gura sneg ispred sebe i baca ga u vazduh, a grudve gura preko ivice. Kad prozor pomeriš ili zatvoriš, kamion nestane sa njim.
 - Ikonica pahulje u system trayu (desni klik):
   - **Sneg uključen**: pali i gasi sneg (isto radi dupli klik na ikonicu i prečica **Ctrl+Alt+S** bilo gde)
   - **Jačina snega**: Slabo, Srednje, Mećava
   - **Otresi sneg sa prozora**: sav nagomilani sneg padne odjednom
+  - **Čistači snega → Čistači snega sami dolaze**: pali i gasi automatske kamione
+  - **Čistači snega → Pošalji čistače odmah**: kamion krene na svaku ivicu gde ima snega
   - **Napredno → Prikaži FPS i CPU**: u gornjem levom uglu glavnog monitora piše koliko sličica u sekundi ide i koliko procesora troši aplikacija
   - **Napredno → Kompatibilni režim crtanja**: stari, sporiji način crtanja, za slučaj da brzi ne radi na nekoj grafici
   - **Izlaz**

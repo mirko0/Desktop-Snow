@@ -37,6 +37,7 @@ internal sealed class SnowController : IDisposable
     {
         this.settings = settings;
         engine.Intensity = settings.Intensity;
+        engine.PlowsEnabled = settings.Plows;
         timer = new DispatcherTimer(DispatcherPriority.Render)
         {
             Interval = TimeSpan.FromMilliseconds(FrameIntervalMs)
@@ -254,6 +255,20 @@ internal sealed class SnowController : IDisposable
     }
 
     public void ShakeOff() => engine.ShakeOff();
+
+    public void SendPlows()
+    {
+        if (!settings.Enabled) SetEnabled(true);
+        engine.SendPlows();
+    }
+
+    public void TogglePlows()
+    {
+        settings.Plows = !settings.Plows;
+        engine.PlowsEnabled = settings.Plows;
+        settings.Save();
+        tray?.Refresh();
+    }
 
     public bool GameMode => engine.GameMode;
 

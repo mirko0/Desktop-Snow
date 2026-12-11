@@ -26,6 +26,9 @@ internal sealed class Settings
     /// <summary>Prikaz FPS-a i opterećenja procesora u gornjem levom uglu.</summary>
     public bool ShowStats { get; set; }
 
+    /// <summary>Čistači snega sami dolaze kad se na nekoj ivici nakupi dosta snega.</summary>
+    public bool Plows { get; set; } = true;
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "DesktopSnow", "settings.json");

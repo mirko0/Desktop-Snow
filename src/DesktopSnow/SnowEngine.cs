@@ -114,6 +114,7 @@ internal sealed partial class SnowEngine
         Flakes.Clear();
         surfaces.Clear();
         ClearGame();
+        Plows.Clear();
     }
 
     private float ScaleAt(float x, float y)
@@ -369,6 +370,7 @@ internal sealed partial class SnowEngine
         }
 
         UpdateBalls(dt);
+        UpdatePlows(dt);
     }
 
     private void Spawn(int m, float wind)
