@@ -97,6 +97,18 @@ internal sealed class OverlayWindow : Window
     }
 
     public void Redraw() => view.InvalidateVisual();
+
+    /// <summary>U režimu igre prozor prima miš (klikovi više ne prolaze do prozora ispod).</summary>
+    public void SetInteractive(bool interactive)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        long ex = Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE);
+        ex = interactive ? ex & ~Native.WS_EX_TRANSPARENT : ex | Native.WS_EX_TRANSPARENT;
+        Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, ex);
+        IsHitTestVisible = interactive;
+        view.IsHitTestVisible = interactive;
+        Cursor = interactive ? System.Windows.Input.Cursors.Hand : null;
+    }
 }
 
 /// <summary>Crta pahulje i nagomilani sneg za jedan monitor.</summary>
@@ -109,6 +121,25 @@ internal sealed class SnowView : FrameworkElement
     private static readonly Brush PileEdge = Freeze(new SolidColorBrush(Color.FromArgb(150, 170, 192, 215)));
     private static readonly Brush StatsBack = Freeze(new SolidColorBrush(Color.FromArgb(170, 10, 25, 45)));
     private static readonly Typeface StatsFont = new("Segoe UI");
+    private static readonly Brush GameTint = Freeze(new SolidColorBrush(Color.FromArgb(22, 120, 170, 255)));
+    private static readonly Brush BallFill = Freeze(new RadialGradientBrush(
+        new GradientStopCollection
+        {
+            new GradientStop(Color.FromRgb(255, 255, 255), 0.0),
+            new GradientStop(Color.FromRgb(240, 246, 252), 0.6),
+            new GradientStop(Color.FromRgb(200, 214, 230), 1.0),
+        })
+    { GradientOrigin = new Point(0.35, 0.3), Center = new Point(0.42, 0.38), RadiusX = 0.65, RadiusY = 0.65 });
+    private static readonly Brush BallEdge = Freeze(new SolidColorBrush(Color.FromArgb(160, 150, 172, 196)));
+    private static readonly Brush BallSpeck = Freeze(new SolidColorBrush(Color.FromArgb(70, 120, 140, 165)));
+    private static readonly Brush Coal = Freeze(new SolidColorBrush(Color.FromRgb(30, 30, 34)));
+    private static readonly Brush Carrot = Freeze(new SolidColorBrush(Color.FromRgb(240, 120, 30)));
+    private static readonly Brush Stick = Freeze(new SolidColorBrush(Color.FromRgb(110, 70, 40)));
+    private static readonly Brush Scarf = Freeze(new SolidColorBrush(Color.FromRgb(200, 40, 50)));
+    private static readonly Brush HatBand = Freeze(new SolidColorBrush(Color.FromRgb(180, 30, 40)));
+    private const string GameHint = "Igra sa snegom:  levi klik i vuci = grudva (kotrljaj je po snegu da raste)  ·  pusti = baci  ·  "
+        + "tri grudve jedna na drugu = sneško  ·  desni klik = lopata  ·  Esc = kraj";
+    private FormattedText? hintCache;
     private static readonly double[] Cos = new double[FlakeSides];
     private static readonly double[] Sin = new double[FlakeSides];
 
@@ -148,10 +179,17 @@ internal sealed class SnowView : FrameworkElement
         double sx = b.Width / ActualWidth, sy = b.Height / ActualHeight;
         dc.PushTransform(new MatrixTransform(1 / sx, 0, 0, 1 / sy, -b.Left / sx, -b.Top / sy));
 
+        if (engine.GameMode)
+            dc.DrawRectangle(GameTint, null, new Rect(b.Left, b.Top, b.Width, b.Height));
+
         DrawPiles(dc, b, mon.Scale);
+        DrawBalls(dc, b);
         DrawFlakes(dc, b);
 
         dc.Pop();
+
+        if (engine.GameMode)
+            DrawHint(dc);
 
         if (engine.StatsText is { } stats && b.Contains(0, 0))
             DrawStats(dc, stats);
@@ -251,6 +289,109 @@ internal sealed class SnowView : FrameworkElement
             flakeCtx[i] = null;
             flakeGeo[i] = null;
         }
+    }
+
+    private void DrawBalls(DrawingContext dc, Native.RECT bounds)
+    {
+        var balls = engine.Balls;
+        // Prvo donje grudve, pa gornje, da glava bude preko tela.
+        for (int pass = 0; pass < 3; pass++)
+        {
+            foreach (var ball in balls)
+            {
+                int level = ball.Below == null ? 0 : ball.Below.Below == null ? 1 : 2;
+                if (level != pass) continue;
+                if (ball.X + ball.R * 2 < bounds.Left || ball.X - ball.R * 2 > bounds.Right ||
+                    ball.Y + ball.R < bounds.Top || ball.Y - ball.R * 3 > bounds.Bottom) continue;
+                DrawBall(dc, ball);
+            }
+        }
+    }
+
+    private void DrawBall(DrawingContext dc, Snowball ball)
+    {
+        double x = ball.X, y = ball.Y, r = ball.R;
+        var c = new Point(x, y);
+        bool head = SnowEngine.IsSnowmanHead(ball);
+        bool body = !head && SnowEngine.IsSnowmanBody(ball, engine.Balls);
+
+        if (body) DrawArms(dc, x, y, r);
+
+        var edge = new Pen(BallEdge, Math.Max(1.0, ball.Scale));
+        dc.DrawEllipse(BallFill, edge, c, r, r);
+
+        // Tačkice koje se okreću pokazuju da se grudva kotrlja.
+        for (int k = 0; k < 3; k++)
+        {
+            double a = ball.Angle + k * 2.1;
+            double d = r * (0.35 + 0.18 * k);
+            dc.DrawEllipse(BallSpeck, null, new Point(x + Math.Cos(a) * d, y + Math.Sin(a) * d), r * 0.07, r * 0.07);
+        }
+
+        if (body)
+        {
+            for (int k = -1; k <= 1; k++)
+                dc.DrawEllipse(Coal, null, new Point(x, y + k * r * 0.38), r * 0.09, r * 0.09);
+        }
+
+        if (head) DrawFace(dc, x, y, r);
+    }
+
+    private static void DrawArms(DrawingContext dc, double x, double y, double r)
+    {
+        var pen = new Pen(Stick, Math.Max(1.5, r * 0.08)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        foreach (int side in new[] { -1, 1 })
+        {
+            var from = new Point(x + side * r * 0.75, y - r * 0.1);
+            var to = new Point(x + side * r * 1.75, y - r * 0.75);
+            dc.DrawLine(pen, from, to);
+            var mid = new Point(x + side * r * 1.5, y - r * 0.58);
+            dc.DrawLine(pen, mid, new Point(mid.X + side * r * 0.25, mid.Y + r * 0.05));
+            dc.DrawLine(pen, to, new Point(to.X + side * r * 0.12, to.Y - r * 0.2));
+        }
+    }
+
+    private static void DrawFace(DrawingContext dc, double x, double y, double r)
+    {
+        // Šal oko vrata.
+        dc.DrawRoundedRectangle(Scarf, null, new Rect(x - r * 0.85, y + r * 0.72, r * 1.7, r * 0.24), r * 0.1, r * 0.1);
+        dc.DrawRoundedRectangle(Scarf, null, new Rect(x + r * 0.35, y + r * 0.8, r * 0.22, r * 0.75), r * 0.08, r * 0.08);
+
+        // Oči i osmeh od uglja.
+        dc.DrawEllipse(Coal, null, new Point(x - r * 0.3, y - r * 0.22), r * 0.1, r * 0.1);
+        dc.DrawEllipse(Coal, null, new Point(x + r * 0.3, y - r * 0.22), r * 0.1, r * 0.1);
+        for (int k = -2; k <= 2; k++)
+        {
+            double a = Math.PI / 2 + k * 0.32;
+            dc.DrawEllipse(Coal, null, new Point(x + Math.Cos(a) * r * 0.48, y + Math.Sin(a) * r * 0.48 - r * 0.05), r * 0.055, r * 0.055);
+        }
+
+        // Nos od šargarepe.
+        var nose = new StreamGeometry();
+        using (var ctx = nose.Open())
+        {
+            ctx.BeginFigure(new Point(x, y - r * 0.08), true, true);
+            ctx.LineTo(new Point(x + r * 0.7, y + r * 0.04), false, false);
+            ctx.LineTo(new Point(x, y + r * 0.12), false, false);
+        }
+        nose.Freeze();
+        dc.DrawGeometry(Carrot, null, nose);
+
+        // Šešir.
+        dc.DrawRectangle(Coal, null, new Rect(x - r * 0.8, y - r * 0.92, r * 1.6, r * 0.14));
+        dc.DrawRectangle(Coal, null, new Rect(x - r * 0.5, y - r * 1.65, r * 1.0, r * 0.76));
+        dc.DrawRectangle(HatBand, null, new Rect(x - r * 0.5, y - r * 1.05, r * 1.0, r * 0.14));
+    }
+
+    private void DrawHint(DrawingContext dc)
+    {
+        hintCache ??= new FormattedText(GameHint, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            StatsFont, 13, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip)
+        { MaxTextWidth = Math.Max(200, ActualWidth - 60) };
+        double w = hintCache.Width, h = hintCache.Height;
+        double x = (ActualWidth - w) / 2;
+        dc.DrawRoundedRectangle(StatsBack, null, new Rect(x - 12, 40, w + 24, h + 12), 6, 6);
+        dc.DrawText(hintCache, new Point(x, 46));
     }
 
     private void DrawStats(DrawingContext dc, string text)

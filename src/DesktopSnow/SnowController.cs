@@ -14,6 +14,8 @@ internal sealed class SnowController : IDisposable
     private const double ScanInterval = 0.15;
 
     private const int HotkeyToggle = 1; // Ctrl+Alt+S
+    private const int HotkeyGame = 2;   // Ctrl+Alt+G
+    private const int VK_LBUTTON = 0x01, VK_RBUTTON = 0x02, VK_ESCAPE = 0x1B;
 
     private readonly Settings settings;
     private readonly SnowEngine engine = new();
@@ -23,7 +25,7 @@ internal sealed class SnowController : IDisposable
     private readonly Process process = Process.GetCurrentProcess();
     private TrayIcon? tray;
     private double lastT, scanAcc, monitorAcc, raiseAcc;
-    private bool hotkeysRegistered;
+    private bool hotkeysRegistered, gameHotkeyRegistered;
     private bool disposed;
 
     // Merenje za prikaz FPS/CPU.
@@ -60,16 +62,24 @@ internal sealed class SnowController : IDisposable
         // Bez prozora: WM_HOTKEY stiže u red poruka niti i hvatamo ga kroz ComponentDispatcher.
         hotkeysRegistered = Native.RegisterHotKey(IntPtr.Zero, HotkeyToggle,
             Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, 0x53 /* S */);
+        gameHotkeyRegistered = Native.RegisterHotKey(IntPtr.Zero, HotkeyGame,
+            Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, 0x47 /* G */);
         ComponentDispatcher.ThreadFilterMessage += OnThreadMessage;
     }
 
     private void OnThreadMessage(ref MSG msg, ref bool handled)
     {
         if (msg.message != Native.WM_HOTKEY) return;
-        if ((int)msg.wParam == HotkeyToggle)
+        switch ((int)msg.wParam)
         {
-            ToggleEnabled();
-            handled = true;
+            case HotkeyToggle:
+                ToggleEnabled();
+                handled = true;
+                break;
+            case HotkeyGame:
+                ToggleGameMode();
+                handled = true;
+                break;
         }
     }
 
@@ -109,6 +119,7 @@ internal sealed class SnowController : IDisposable
 
     private void Pause()
     {
+        SetGameMode(false);
         timer.Stop();
         foreach (var o in overlays) o.Hide();
         engine.Clear();
@@ -130,6 +141,7 @@ internal sealed class SnowController : IDisposable
             var mons = Native.GetMonitors();
             if (!engine.SameMonitors(mons))
             {
+                SetGameMode(false);
                 BuildOverlays();
                 Resume();
                 return;
@@ -150,6 +162,7 @@ internal sealed class SnowController : IDisposable
             foreach (var o in overlays) o.Raise();
         }
 
+        if (engine.GameMode) PollGameInput(dt);
         engine.Update(dt);
         UpdateStats(dt);
 
@@ -168,6 +181,27 @@ internal sealed class SnowController : IDisposable
             }
             o.Redraw();
         }
+    }
+
+    private static bool KeyDown(int vk) => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    private void PollGameInput(float dt)
+    {
+        if (KeyDown(VK_ESCAPE))
+        {
+            SetGameMode(false);
+            return;
+        }
+        if (!Native.GetCursorPos(out var p)) return;
+        engine.GameInput(p.X, p.Y, KeyDown(VK_LBUTTON), KeyDown(VK_RBUTTON), dt);
+    }
+
+    private void SetGameMode(bool on)
+    {
+        if (engine.GameMode == on) return;
+        engine.SetGameMode(on);
+        foreach (var o in overlays) o.SetInteractive(on);
+        tray?.Refresh();
     }
 
     private void ResetStats()
@@ -221,6 +255,14 @@ internal sealed class SnowController : IDisposable
 
     public void ShakeOff() => engine.ShakeOff();
 
+    public bool GameMode => engine.GameMode;
+
+    public void ToggleGameMode()
+    {
+        if (!settings.Enabled) SetEnabled(true);
+        SetGameMode(!engine.GameMode);
+    }
+
     public void ToggleStats()
     {
         settings.ShowStats = !settings.ShowStats;
@@ -233,6 +275,7 @@ internal sealed class SnowController : IDisposable
     {
         settings.CompatRender = !settings.CompatRender;
         settings.Save();
+        SetGameMode(false);
         timer.Stop();
         BuildOverlays();
         if (settings.Enabled) Resume();
@@ -252,6 +295,7 @@ internal sealed class SnowController : IDisposable
         timer.Stop();
         ComponentDispatcher.ThreadFilterMessage -= OnThreadMessage;
         if (hotkeysRegistered) Native.UnregisterHotKey(IntPtr.Zero, HotkeyToggle);
+        if (gameHotkeyRegistered) Native.UnregisterHotKey(IntPtr.Zero, HotkeyGame);
         CloseOverlays();
         tray?.Dispose();
         tray = null;

@@ -35,7 +35,7 @@ internal sealed class Surface
     public int Cols => H.Length;
 }
 
-internal sealed class SnowEngine
+internal sealed partial class SnowEngine
 {
     private readonly Random rnd = new();
     private readonly Dictionary<IntPtr, Surface> surfaces = new();
@@ -113,6 +113,13 @@ internal sealed class SnowEngine
     {
         Flakes.Clear();
         surfaces.Clear();
+        ClearGame();
+    }
+
+    private float ScaleAt(float x, float y)
+    {
+        int m = MonitorAt((int)x, (int)y);
+        return m >= 0 ? Monitors[m].Scale : Monitors.Count > 0 ? Monitors[0].Scale : 1f;
     }
 
     // ---- Skeniranje prozora -------------------------------------------------------------
@@ -360,6 +367,8 @@ internal sealed class SnowEngine
                 Flakes.RemoveAt(Flakes.Count - 1);
             }
         }
+
+        UpdateBalls(dt);
     }
 
     private void Spawn(int m, float wind)

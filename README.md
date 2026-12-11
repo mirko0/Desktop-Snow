@@ -12,6 +12,14 @@ Prozor sa snegom je providan i klikovi prolaze kroz njega, tako da normalno radi
 - Kad pomeriš, minimizuješ, maksimizuješ ili zatvoriš prozor, sneg sa njega pada dole.
 - Maksimizovani prozori (ivica na samom vrhu ekrana) ne skupljaju sneg, da bi se video sneg kako pada.
 - Kad je preko monitora aplikacija na celom ekranu (igra, video, F11 u browseru), sneg se na tom monitoru pauzira.
+- **Igra sa snegom** (tray → Igraj se sa snegom, ili **Ctrl+Alt+G**): ekran dobije blagu plavu nijansu i miš tada radi sa snegom, ne sa prozorima ispod.
+  - Levi klik na nagomilani sneg i vuci: napraviš grudvu. Kad je kotrljaš po snegu, skuplja sneg i raste.
+  - Pusti dugme: grudva pada ili leti u pravcu u kom si vukao, pa se kotrlja po ivici prozora i može da padne preko ivice.
+  - Spusti manju grudvu na veću, pa još manju na nju: tri grudve postanu sneško (oči, šargarepa, šešir, šal i ruke).
+  - Levi klik na postojeću grudvu: podigneš je i preneseš.
+  - Desni klik: lopata. Drži i prevlači preko snega da ga baciš, a desni klik na grudvu je razbije.
+  - Kad pomeriš ili zatvoriš prozor, grudve i sneško sa njega padnu.
+  - **Esc** ili ponovo **Ctrl+Alt+G**: kraj igre, klikovi opet prolaze do prozora.
 - Ikonica pahulje u system trayu (desni klik):
   - **Sneg uključen**: pali i gasi sneg (isto radi dupli klik na ikonicu i prečica **Ctrl+Alt+S** bilo gde)
   - **Jačina snega**: Slabo, Srednje, Mećava

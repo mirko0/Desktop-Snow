@@ -12,7 +12,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly NotifyIcon icon;
     private readonly ToolStripMenuItem enabledItem;
     private readonly ToolStripMenuItem slaboItem, srednjeItem, mecavaItem;
-    private readonly ToolStripMenuItem statsItem, compatItem;
+    private readonly ToolStripMenuItem statsItem, compatItem, gameItem;
     private readonly Icon iconImage;
 
     public TrayIcon(SnowController controller)
@@ -30,6 +30,10 @@ internal sealed class TrayIcon : IDisposable
         var intensityMenu = new ToolStripMenuItem("Jačina snega");
         intensityMenu.DropDownItems.AddRange(new ToolStripItem[] { slaboItem, srednjeItem, mecavaItem });
 
+        gameItem = new ToolStripMenuItem("Igraj se sa snegom", null, (_, _) => controller.ToggleGameMode())
+        {
+            ShortcutKeyDisplayString = "Ctrl+Alt+G",
+        };
         var shakeItem = new ToolStripMenuItem("Otresi sneg sa prozora", null, (_, _) => controller.ShakeOff());
 
         statsItem = new ToolStripMenuItem("Prikaži FPS i CPU", null, (_, _) => controller.ToggleStats());
@@ -43,6 +47,7 @@ internal sealed class TrayIcon : IDisposable
         {
             enabledItem,
             intensityMenu,
+            gameItem,
             shakeItem,
             advancedMenu,
             new ToolStripSeparator(),
@@ -69,6 +74,7 @@ internal sealed class TrayIcon : IDisposable
         srednjeItem.Checked = s.Intensity == Intensity.Srednje;
         mecavaItem.Checked = s.Intensity == Intensity.Mecava;
         statsItem.Checked = s.ShowStats;
+        gameItem.Checked = controller.GameMode;
         compatItem.Checked = s.CompatRender;
         icon.Text = s.Enabled ? "Sneg na desktopu" : "Sneg na desktopu (pauza)";
     }
