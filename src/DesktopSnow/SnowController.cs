@@ -24,6 +24,12 @@ internal sealed class SnowController : IDisposable
     private readonly Stopwatch clock = new();
     private readonly Process process = Process.GetCurrentProcess();
     private TrayIcon? tray;
+    private TopMenu? menu;
+    private readonly DispatcherTimer menuTimer;
+    private readonly Stopwatch menuClock = Stopwatch.StartNew();
+    private double lastMenuT;
+    private float hotAcc, leaveAcc;
+    private bool interactive, plowHover, plowLeftWasDown;
     private double lastT, scanAcc, monitorAcc, raiseAcc;
     private bool hotkeysRegistered, gameHotkeyRegistered;
     private bool disposed;
@@ -43,6 +49,19 @@ internal sealed class SnowController : IDisposable
             Interval = TimeSpan.FromMilliseconds(FrameIntervalMs)
         };
         timer.Tick += OnTick;
+
+        // Meni na vrhu ekrana radi i kad je sneg ugašen, pa ima svoj tajmer.
+        menuTimer = new DispatcherTimer(DispatcherPriority.Normal)
+        {
+            Interval = TimeSpan.FromMilliseconds(80)
+        };
+        menuTimer.Tick += OnMenuTick;
+    }
+
+    private void RefreshUi()
+    {
+        tray?.Refresh();
+        menu?.Refresh();
     }
 
     public Settings Settings => settings;
@@ -50,7 +69,9 @@ internal sealed class SnowController : IDisposable
     public void Start()
     {
         tray = new TrayIcon(this);
-        tray.Refresh();
+        menu = new TopMenu(this);
+        RefreshUi();
+        menuTimer.Start();
         RegisterHotkeys();
         BuildOverlays();
         if (settings.Enabled) Resume();
@@ -92,6 +113,8 @@ internal sealed class SnowController : IDisposable
         engine.SetMonitors(Native.GetMonitors());
         for (int i = 0; i < engine.Monitors.Count; i++)
             overlays.Add(new OverlayWindow(engine, i, !settings.FastRender));
+        interactive = false;
+        plowHover = false;
     }
 
     private void CloseOverlays()
@@ -122,6 +145,9 @@ internal sealed class SnowController : IDisposable
     private void Pause()
     {
         SetGameMode(false);
+        engine.DropPlow();
+        plowHover = false;
+        UpdateInteractive();
         timer.Stop();
         foreach (var o in overlays) o.Hide();
         engine.Clear();
@@ -162,10 +188,11 @@ internal sealed class SnowController : IDisposable
         {
             raiseAcc = 0;
             foreach (var o in overlays) o.Raise();
+            menu?.Raise();
             if (CheckClickThrough()) return;
         }
 
-        if (engine.GameMode) PollGameInput(dt);
+        PollInput(dt);
         engine.Update(dt);
         UpdateStats(dt);
 
@@ -193,7 +220,7 @@ internal sealed class SnowController : IDisposable
     /// </summary>
     private bool CheckClickThrough()
     {
-        if (engine.GameMode) return false;
+        if (interactive) return false;
         bool blocking = false;
         foreach (var o in overlays)
         {
@@ -217,23 +244,114 @@ internal sealed class SnowController : IDisposable
 
     private static bool KeyDown(int vk) => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
 
-    private void PollGameInput(float dt)
+    /// <summary>Miš: prevlačenje kamiona (uvek) i igra sa snegom (u režimu igre).</summary>
+    private void PollInput(float dt)
     {
-        if (KeyDown(VK_ESCAPE))
-        {
+        if (engine.GameMode && KeyDown(VK_ESCAPE))
             SetGameMode(false);
-            return;
-        }
         if (!Native.GetCursorPos(out var p)) return;
-        engine.GameInput(p.X, p.Y, KeyDown(VK_LBUTTON), KeyDown(VK_RBUTTON), dt);
+        bool left = KeyDown(VK_LBUTTON);
+
+        bool plowBusy = false;
+        if (engine.HeldPlow != null)
+        {
+            if (left) engine.MoveHeldPlow(p.X, p.Y);
+            else engine.DropPlow();
+            plowBusy = true;
+        }
+        else
+        {
+            var hover = engine.PlowAt(p.X, p.Y);
+            plowHover = hover != null;
+            if (hover != null && left && !plowLeftWasDown)
+            {
+                engine.GrabPlow(hover, p.X, p.Y);
+                plowBusy = true;
+            }
+        }
+        plowLeftWasDown = left;
+        UpdateInteractive();
+
+        if (engine.GameMode)
+            engine.GameInput(p.X, p.Y, left && !plowBusy, KeyDown(VK_RBUTTON), dt);
+    }
+
+    /// <summary>
+    /// Prozor sa snegom prima miš samo u igri, dok je kursor na kamionu i dok se kamion vuče.
+    /// Inače klikovi prolaze do prozora ispod.
+    /// </summary>
+    private void UpdateInteractive()
+    {
+        bool want = engine.GameMode || plowHover || engine.HeldPlow != null;
+        if (want == interactive) return;
+        interactive = want;
+        foreach (var o in overlays) o.SetInteractive(want);
     }
 
     private void SetGameMode(bool on)
     {
         if (engine.GameMode == on) return;
         engine.SetGameMode(on);
-        foreach (var o in overlays) o.SetInteractive(on);
-        tray?.Refresh();
+        UpdateInteractive();
+        RefreshUi();
+    }
+
+    // ---- Meni na vrhu ekrana ------------------------------------------------------------
+
+    private void OnMenuTick(object? sender, EventArgs e)
+    {
+        double now = menuClock.Elapsed.TotalSeconds;
+        float dt = (float)Math.Min(0.25, now - lastMenuT);
+        lastMenuT = now;
+        if (menu == null || !Native.GetCursorPos(out var p)) return;
+
+        if (!menu.IsVisible)
+        {
+            MonitorInfo? mon = null;
+            foreach (var m in engine.Monitors)
+                if (m.Bounds.Contains(p.X, p.Y)) { mon = m; break; }
+
+            bool hot = false;
+            if (mon != null && engine.HeldPlow == null && !KeyDown(VK_LBUTTON))
+            {
+                var b = mon.Bounds;
+                float cx = b.Left + b.Width / 2f;
+                hot = Math.Abs(p.X - cx) <= 110f * mon.Scale && p.Y <= b.Top + 4f * mon.Scale;
+            }
+            hotAcc = hot ? hotAcc + dt : 0;
+            if (hotAcc >= 0.35f && mon != null && !WindowScanner.IsForegroundFullscreen(mon.Bounds))
+            {
+                hotAcc = 0;
+                leaveAcc = 0;
+                menu.ShowAt(mon.Bounds);
+            }
+        }
+        else
+        {
+            var r = menu.ScreenRect;
+            const int pad = 16;
+            bool inside = p.X >= r.Left - pad && p.X <= r.Right + pad && p.Y >= r.Top - pad && p.Y <= r.Bottom + pad;
+            leaveAcc = inside ? 0 : leaveAcc + dt;
+            if (leaveAcc >= 0.6f) menu.Hide();
+        }
+    }
+
+    /// <summary>Iz menija: novi kamion se pojavi pod mišem i prati ga dok se dugme ne pusti.</summary>
+    public void PullOutPlow()
+    {
+        if (!settings.Enabled) SetEnabled(true);
+        menu?.Hide();
+        if (!Native.GetCursorPos(out var p)) return;
+        engine.SpawnHeldPlow(p.X, p.Y);
+        plowLeftWasDown = true;
+        UpdateInteractive();
+    }
+
+    public void RemovePlows()
+    {
+        engine.RemovePlows();
+        plowHover = false;
+        UpdateInteractive();
     }
 
     private void ResetStats()
@@ -274,7 +392,7 @@ internal sealed class SnowController : IDisposable
         settings.Enabled = enabled;
         settings.Save();
         if (enabled) Resume(); else Pause();
-        tray?.Refresh();
+        RefreshUi();
     }
 
     public void SetIntensity(Intensity value)
@@ -282,7 +400,7 @@ internal sealed class SnowController : IDisposable
         settings.Intensity = value;
         engine.Intensity = value;
         settings.Save();
-        tray?.Refresh();
+        RefreshUi();
     }
 
     public void ShakeOff() => engine.ShakeOff();
@@ -298,7 +416,7 @@ internal sealed class SnowController : IDisposable
         settings.Plows = !settings.Plows;
         engine.PlowsEnabled = settings.Plows;
         settings.Save();
-        tray?.Refresh();
+        RefreshUi();
     }
 
     public bool GameMode => engine.GameMode;
@@ -314,7 +432,7 @@ internal sealed class SnowController : IDisposable
         settings.ShowStats = !settings.ShowStats;
         settings.Save();
         ResetStats();
-        tray?.Refresh();
+        RefreshUi();
     }
 
     public void ToggleFastRender() => SetFastRender(!settings.FastRender);
@@ -327,7 +445,7 @@ internal sealed class SnowController : IDisposable
         timer.Stop();
         BuildOverlays();
         if (settings.Enabled) Resume();
-        tray?.Refresh();
+        RefreshUi();
     }
 
     public void Exit()
@@ -341,6 +459,10 @@ internal sealed class SnowController : IDisposable
         if (disposed) return;
         disposed = true;
         timer.Stop();
+        menuTimer.Stop();
+        try { menu?.Close(); }
+        catch (InvalidOperationException) { /* već zatvoren pri gašenju aplikacije */ }
+        menu = null;
         ComponentDispatcher.ThreadFilterMessage -= OnThreadMessage;
         if (hotkeysRegistered) Native.UnregisterHotKey(IntPtr.Zero, HotkeyToggle);
         if (gameHotkeyRegistered) Native.UnregisterHotKey(IntPtr.Zero, HotkeyGame);

@@ -114,7 +114,7 @@ internal sealed partial class SnowEngine
         Flakes.Clear();
         surfaces.Clear();
         ClearGame();
-        Plows.Clear();
+        RemovePlows();
     }
 
     private float ScaleAt(float x, float y)

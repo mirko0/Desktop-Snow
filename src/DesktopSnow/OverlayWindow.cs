@@ -392,12 +392,14 @@ internal sealed class SnowView : FrameworkElement
     {
         foreach (var p in engine.Plows)
         {
-            var surf = p.On;
             if (p.X < bounds.Left - 40 * p.Scale || p.X > bounds.Right + 40 * p.Scale ||
-                p.Y < bounds.Top || p.Y > bounds.Bottom) continue;
-            int col = (int)((p.X - surf.Rect.Left) / surf.ColPx);
-            // Ako je baš to mesto prekriveno drugim prozorom, ne crtamo kamion preko njega.
-            if (col >= 0 && col < surf.Cols && !surf.Visible[col]) continue;
+                p.Y < bounds.Top || p.Y - 25 * p.Scale > bounds.Bottom) continue;
+            if (p.State == PlowState.Driving && p.On is { } surf)
+            {
+                int col = (int)((p.X - surf.Rect.Left) / surf.ColPx);
+                // Ako je baš to mesto prekriveno drugim prozorom, ne crtamo kamion preko njega.
+                if (col >= 0 && col < surf.Cols && !surf.Visible[col]) continue;
+            }
             DrawPlow(dc, p);
         }
     }
@@ -414,7 +416,7 @@ internal sealed class SnowView : FrameworkElement
         }
         Point P(double x, double y) => new(x0 + d * x * u, y0 + y * u);
 
-        double bounce = Math.Sin(p.Time * 18) * 0.35;
+        double bounce = p.State == PlowState.Driving ? Math.Sin(p.Time * 18) * 0.35 : 0;
         dc.PushTransform(new TranslateTransform(0, bounce * u));
 
         // Šasija, sanduk, kabina.

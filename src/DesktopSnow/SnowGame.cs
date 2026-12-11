@@ -143,14 +143,14 @@ internal sealed partial class SnowEngine
         b.Y = cy;
         b.Angle += dx / MathF.Max(b.R, 1f);
 
-        // Kotrljanje po snegu: grudva skuplja sneg i raste.
-        if (MathF.Abs(dx) > 0.1f && SurfaceUnder(b, out var surf, out int col, out float sy))
+        // Valjanje: kad je kursor blizu snega, grudva legne na njega, kotrlja se i raste.
+        if (SurfaceUnder(b, out var surf, out int col, out float sy))
         {
             float bottom = b.Y + b.R;
-            if (bottom >= sy - 3f * b.Scale && bottom <= surf.Rect.Top + b.R * 0.5f)
+            if (bottom >= sy - 28f * b.Scale && bottom <= surf.Rect.Top + b.R * 0.6f)
             {
-                b.Y = sy - b.R * 0.8f; // grudva "jaše" po snegu
-                Grow(b, surf, col, MathF.Abs(dx));
+                b.Y = sy - b.R * 0.85f; // grudva leži na snegu
+                if (MathF.Abs(dx) > 0.1f) Grow(b, surf, col, MathF.Abs(dx));
             }
         }
     }
@@ -167,11 +167,12 @@ internal sealed partial class SnowEngine
 
     private void Grow(Snowball b, Surface surf, int col, float distance)
     {
-        int rc = Math.Max(1, (int)(b.R * 0.6f / surf.ColPx));
-        float taken = TakeSnow(surf, col, rc, distance * 0.35f);
+        int rc = Math.Max(1, (int)(b.R * 0.7f / surf.ColPx));
+        float taken = TakeSnow(surf, col, rc, distance * 1.2f);
         if (taken <= 0) return;
-        float area = MathF.PI * b.R * b.R + taken * surf.ColPx * 0.9f;
-        b.R = MathF.Min(MathF.Sqrt(area / MathF.PI), 70f * b.Scale);
+        // Grudva skupi više snega nego što se vidi na ivici (sabije ga), pa vidno raste.
+        float area = MathF.PI * b.R * b.R + taken * surf.ColPx * 2.2f;
+        b.R = MathF.Min(MathF.Sqrt(area / MathF.PI), 120f * b.Scale);
     }
 
     /// <summary>Lopata: desni klik čisti sneg oko kursora i baca ga, a grudvu razbija.</summary>
