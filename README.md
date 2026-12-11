@@ -27,12 +27,10 @@ Ne moraš da buildaš kod:
 
 Program radi bez instaliranog .NET-a. Pošto `.exe` nije digitalno potpisan, Windows SmartScreen može da prikaže upozorenje: klikni **More info** pa **Run anyway**.
 
-Novi Release se pravi automatski kad se pushuje tag koji počinje sa `v`:
+Novi Release se pravi na jedan od dva načina, a GitHub sam doda zip sa exe fajlom:
 
-```powershell
-git tag v0.1.0
-git push origin v0.1.0
-```
+- Na GitHubu: **Releases → Draft a new release**, upiši novi tag (npr. `v0.1.0`), pa **Publish release**.
+- Iz gita: `git tag v0.1.0` pa `git push origin v0.1.0`.
 
 ## Build iz koda
 
