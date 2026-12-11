@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Omogućava build i na mašinama koje nisu Windows (npr. CI na Linuxu). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>DesktopSnow</AssemblyName>
+    <RootNamespace>DesktopSnow</RootNamespace>
+    <Product>Sneg na desktopu</Product>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+</Project>

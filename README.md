@@ -1,0 +1,74 @@
+# Sneg na desktopu ❄️
+
+Mala Windows aplikacija za praznike: sneg pada preko celog desktopa, gomila se na gornjim ivicama prozora i na taskbaru, a kad pomeriš ili zatvoriš prozor, sneg sa njega otpadne.
+
+Prozor sa snegom je providan i klikovi prolaze kroz njega, tako da normalno radiš u svemu ispod.
+
+## Šta radi
+
+- Pahulje padaju preko svih monitora, sa malo vetra i ljuljanja. Krupne (bliže) pahulje padaju brže, sitne (dalje) sporije.
+- Sneg se skuplja na vrhu otvorenih prozora i na taskbaru. Deo ivice koji je prekriven drugim prozorom ne skuplja sneg.
+- Kad pomeriš, minimizuješ, maksimizuješ ili zatvoriš prozor, sneg sa njega pada dole.
+- Maksimizovani prozori (ivica na samom vrhu ekrana) ne skupljaju sneg, da bi se video sneg kako pada.
+- Kad je preko monitora aplikacija na celom ekranu (igra, video, F11 u browseru), sneg se na tom monitoru pauzira.
+- Ikonica pahulje u system trayu (desni klik):
+  - **Sneg uključen**: pali i gasi sneg (isto radi i dupli klik na ikonicu)
+  - **Jačina snega**: Slabo, Srednje, Mećava
+  - **Otresi sneg sa prozora**: sav nagomilani sneg padne odjednom
+  - **Izlaz**
+- Podešavanja se pamte u `%AppData%\DesktopSnow\settings.json`.
+
+## Šta ti treba
+
+- Windows 10 ili 11
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (za build i `dotnet run`)
+
+Proveri da li je SDK instaliran:
+
+```powershell
+dotnet --list-sdks
+```
+
+Treba da vidiš red koji počinje sa `8.0`.
+
+## Pokretanje
+
+Iz korena repoa:
+
+```powershell
+dotnet run --project src/DesktopSnow -c Release
+```
+
+Sneg odmah počinje da pada, a pahulja se pojavi u trayu (možda je u skrivenim ikonicama, strelica `^`).
+
+## Pravljenje .exe fajla
+
+Jedan `.exe` kome treba instaliran .NET 8 Desktop Runtime:
+
+```powershell
+dotnet publish src/DesktopSnow -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
+```
+
+Jedan `.exe` koji radi i bez instaliranog .NET-a (veći fajl):
+
+```powershell
+dotnet publish src/DesktopSnow -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+```
+
+Rezultat je `publish\DesktopSnow.exe`.
+
+Da se pokreće sa Windowsom: `Win + R`, upiši `shell:startup` i tu stavi prečicu do `DesktopSnow.exe`.
+
+## Kako radi
+
+- `OverlayWindow.cs`: za svaki monitor po jedan providan prozor, uvek na vrhu, sa stilovima `WS_EX_LAYERED | WS_EX_TRANSPARENT` (klikovi prolaze) i `WS_EX_TOOLWINDOW` (nije u taskbaru ni u Alt+Tab). Crta se u fizičkim pikselima, pa radi i sa različitim skaliranjem (DPI) na monitorima.
+- `WindowScanner.cs`: oko 10 puta u sekundi prolazi kroz prozore (`EnumWindows`, redom po z-orderu) i uzima stvarne granice prozora preko `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`. Preskače nevidljive, minimizovane i "cloaked" prozore i sopstvene prozore. Taskbar (`Shell_TrayWnd`, `Shell_SecondaryTrayWnd`) se uvek računa.
+- `SnowEngine.cs`: pahulje, vetar i visinska mapa snega za svaku ivicu prozora (kolone od ~3 px). Sneg se razliva kad je nagib prestrm i tanji je na krajevima prozora.
+- `SnowController.cs`: tajmer od ~30 sličica u sekundi, praćenje promene monitora i komande iz traya.
+- `TrayIcon.cs`: ikonica i meni (WinForms `NotifyIcon`), ikonica pahulje se crta u kodu.
+
+Brzinu animacije menjaš konstantom `FrameIntervalMs` u `SnowController.cs`, a jačine snega u `SnowEngine.cs` (odeljak "Jačina snega").
+
+## Build van Windowsa
+
+Projekat ima `EnableWindowsTargeting`, pa se može buildovati i na Linuxu/macOS-u sa zvaničnim .NET 8 SDK-om od Microsofta. Pokretanje radi samo na Windowsu.

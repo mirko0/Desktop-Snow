@@ -1,0 +1,53 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace DesktopSnow;
+
+internal enum Intensity
+{
+    Slabo = 0,
+    Srednje = 1,
+    Mecava = 2,
+}
+
+/// <summary>Podešavanja koja se pamte između pokretanja (%AppData%\DesktopSnow\settings.json).</summary>
+internal sealed class Settings
+{
+    public bool Enabled { get; set; } = true;
+
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public Intensity Intensity { get; set; } = Intensity.Srednje;
+
+    private static string FilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "DesktopSnow", "settings.json");
+
+    public static Settings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+        }
+        catch
+        {
+            // Pokvaren fajl: krećemo od podrazumevanih vrednosti.
+        }
+        return new Settings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch
+        {
+            // Podešavanja nisu kritična.
+        }
+    }
+}
