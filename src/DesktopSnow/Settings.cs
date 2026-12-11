@@ -20,6 +20,12 @@ internal sealed class Settings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public Intensity Intensity { get; set; } = Intensity.Srednje;
 
+    /// <summary>Stari način crtanja (WPF AllowsTransparency). Sporiji, ali radi svuda.</summary>
+    public bool CompatRender { get; set; }
+
+    /// <summary>Prikaz FPS-a i opterećenja procesora u gornjem levom uglu.</summary>
+    public bool ShowStats { get; set; }
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "DesktopSnow", "settings.json");

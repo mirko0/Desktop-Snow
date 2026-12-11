@@ -12,13 +12,17 @@ internal sealed class TrayIcon : IDisposable
     private readonly NotifyIcon icon;
     private readonly ToolStripMenuItem enabledItem;
     private readonly ToolStripMenuItem slaboItem, srednjeItem, mecavaItem;
+    private readonly ToolStripMenuItem statsItem, compatItem;
     private readonly Icon iconImage;
 
     public TrayIcon(SnowController controller)
     {
         this.controller = controller;
 
-        enabledItem = new ToolStripMenuItem("Sneg uključen", null, (_, _) => controller.ToggleEnabled());
+        enabledItem = new ToolStripMenuItem("Sneg uključen", null, (_, _) => controller.ToggleEnabled())
+        {
+            ShortcutKeyDisplayString = "Ctrl+Alt+S",
+        };
 
         slaboItem = new ToolStripMenuItem("Slabo", null, (_, _) => controller.SetIntensity(Intensity.Slabo));
         srednjeItem = new ToolStripMenuItem("Srednje", null, (_, _) => controller.SetIntensity(Intensity.Srednje));
@@ -27,6 +31,11 @@ internal sealed class TrayIcon : IDisposable
         intensityMenu.DropDownItems.AddRange(new ToolStripItem[] { slaboItem, srednjeItem, mecavaItem });
 
         var shakeItem = new ToolStripMenuItem("Otresi sneg sa prozora", null, (_, _) => controller.ShakeOff());
+
+        statsItem = new ToolStripMenuItem("Prikaži FPS i CPU", null, (_, _) => controller.ToggleStats());
+        compatItem = new ToolStripMenuItem("Kompatibilni režim crtanja (sporiji)", null, (_, _) => controller.ToggleCompatRender());
+        var advancedMenu = new ToolStripMenuItem("Napredno");
+        advancedMenu.DropDownItems.AddRange(new ToolStripItem[] { statsItem, compatItem });
         var exitItem = new ToolStripMenuItem("Izlaz", null, (_, _) => controller.Exit());
 
         var menu = new ContextMenuStrip();
@@ -35,6 +44,7 @@ internal sealed class TrayIcon : IDisposable
             enabledItem,
             intensityMenu,
             shakeItem,
+            advancedMenu,
             new ToolStripSeparator(),
             exitItem,
         });
@@ -58,6 +68,8 @@ internal sealed class TrayIcon : IDisposable
         slaboItem.Checked = s.Intensity == Intensity.Slabo;
         srednjeItem.Checked = s.Intensity == Intensity.Srednje;
         mecavaItem.Checked = s.Intensity == Intensity.Mecava;
+        statsItem.Checked = s.ShowStats;
+        compatItem.Checked = s.CompatRender;
         icon.Text = s.Enabled ? "Sneg na desktopu" : "Sneg na desktopu (pauza)";
     }
 

@@ -28,6 +28,9 @@ internal sealed class Surface
     public float[] H = [];     // visina snega po koloni (px)
     public bool[] Visible = []; // kolona nije prekrivena drugim prozorom
     public float MaxPx;
+    public float MaxMul = 1f;
+    /// <summary>"Tlo": taskbar na dnu ekrana ili sama donja ivica ekrana. Tu pada sav sneg.</summary>
+    public bool IsGround;
     public bool Seen;
     public int Cols => H.Length;
 }
@@ -43,6 +46,8 @@ internal sealed class SnowEngine
     private Intensity intensity = Intensity.Srednje;
 
     public List<MonitorInfo> Monitors { get; private set; } = new();
+    /// <summary>Tekst sa FPS/CPU podacima; null kad je prikaz isključen.</summary>
+    public string? StatsText { get; set; }
     public List<Flake> Flakes { get; } = new(2048);
     public Dictionary<IntPtr, Surface>.ValueCollection Surfaces => surfaces.Values;
 
@@ -65,7 +70,7 @@ internal sealed class SnowEngine
             intensity = value;
             foreach (var s in surfaces.Values)
             {
-                s.MaxPx = MaxPileDip * s.Scale;
+                s.MaxPx = MaxPileDip * s.MaxMul * s.Scale;
                 for (int i = 0; i < s.Cols; i++) s.H[i] = MathF.Min(s.H[i], s.MaxPx);
             }
         }
@@ -126,6 +131,7 @@ internal sealed class SnowEngine
         for (int i = 0; i < wins.Count; i++)
         {
             var w = wins[i];
+            if (w.IsTaskbar) continue; // taskbar je "tlo", obrađuje se ispod
             var r = w.Rect;
             int mi = MonitorAt((r.Left + r.Right) / 2, r.Top);
             if (mi < 0) continue;
@@ -148,6 +154,8 @@ internal sealed class SnowEngine
             ComputeVisibility(s, wins, i);
         }
 
+        UpdateGround(wins);
+
         // Zatvoreni, minimizovani ili maksimizovani prozori: sneg otpada.
         removeBuffer.Clear();
         foreach (var kv in surfaces)
@@ -159,7 +167,60 @@ internal sealed class SnowEngine
         }
     }
 
-    private Surface NewSurface(IntPtr hwnd, Native.RECT r, int monitor)
+    /// <summary>
+    /// Za svaki monitor: tlo je taskbar ako je na dnu i vidljiv, inače donja ivica ekrana.
+    /// Na tlu se sneg gomila i kad je prozor maksimizovan.
+    /// </summary>
+    private void UpdateGround(List<WinInfo> wins)
+    {
+        for (int m = 0; m < Monitors.Count; m++)
+        {
+            var mb = Monitors[m].Bounds;
+            int tbIndex = -1;
+            for (int i = 0; i < wins.Count; i++)
+            {
+                var w = wins[i];
+                if (!w.IsTaskbar) continue;
+                var r = w.Rect;
+                if (r.Left < mb.Right && r.Right > mb.Left && r.Bottom >= mb.Bottom - 2 &&
+                    r.Top > mb.Top + mb.Height / 2 && r.Top < mb.Bottom - 4 && r.Width >= mb.Width / 2)
+                {
+                    tbIndex = i;
+                    break;
+                }
+            }
+
+            IntPtr key;
+            Native.RECT rect;
+            if (tbIndex >= 0)
+            {
+                key = wins[tbIndex].Hwnd;
+                rect = wins[tbIndex].Rect;
+                rect.Left = Math.Max(rect.Left, mb.Left);
+                rect.Right = Math.Min(rect.Right, mb.Right);
+            }
+            else
+            {
+                key = new IntPtr(-1000 - m); // nema taskbara (auto-hide): donja ivica ekrana
+                rect = new Native.RECT { Left = mb.Left, Top = mb.Bottom, Right = mb.Right, Bottom = mb.Bottom + 1 };
+            }
+
+            if (!surfaces.TryGetValue(key, out var s) ||
+                s.Rect.Left != rect.Left || s.Rect.Top != rect.Top || s.Rect.Right != rect.Right)
+            {
+                if (s != null) Dump(s);
+                s = NewSurface(key, rect, m, 1.5f);
+                s.IsGround = true;
+                surfaces[key] = s;
+            }
+            s.Rect = rect;
+            s.Seen = true;
+            if (tbIndex >= 0) ComputeVisibility(s, wins, tbIndex);
+            else Array.Fill(s.Visible, true);
+        }
+    }
+
+    private Surface NewSurface(IntPtr hwnd, Native.RECT r, int monitor, float maxMul = 1f)
     {
         float scale = Monitors[monitor].Scale;
         int colPx = Math.Max(2, (int)MathF.Round(3f * scale));
@@ -173,7 +234,8 @@ internal sealed class SnowEngine
             ColPx = colPx,
             H = new float[cols],
             Visible = new bool[cols],
-            MaxPx = MaxPileDip * scale,
+            MaxMul = maxMul,
+            MaxPx = MaxPileDip * maxMul * scale,
         };
     }
 
@@ -282,7 +344,7 @@ internal sealed class SnowEngine
             f.Y += f.Vy * dt;
 
             bool remove;
-            if (f.CanLand && TryLand(f, prevY))
+            if (TryLand(f, prevY, groundOnly: !f.CanLand))
             {
                 remove = true;
             }
@@ -330,17 +392,18 @@ internal sealed class SnowEngine
         });
     }
 
-    private bool TryLand(Flake f, float prevY)
+    private bool TryLand(Flake f, float prevY, bool groundOnly)
     {
         Surface? best = null;
         int bestCol = 0;
         float bestY = float.MaxValue;
-        float chance = f.Chunk ? 0.5f : LandChance;
 
         foreach (var s in surfaces.Values)
         {
+            if (groundOnly && !s.IsGround) continue;
             var r = s.Rect;
             if (f.X < r.Left || f.X >= r.Right || s.Hwnd == f.FromHwnd) continue;
+            float chance = s.IsGround ? 1f : f.Chunk ? 0.5f : LandChance;
 
             int c = (int)((f.X - r.Left) / s.ColPx);
             if ((uint)c >= (uint)s.Cols || !s.Visible[c]) continue;

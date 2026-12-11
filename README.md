@@ -7,14 +7,17 @@ Prozor sa snegom je providan i klikovi prolaze kroz njega, tako da normalno radi
 ## Šta radi
 
 - Pahulje padaju preko svih monitora, sa malo vetra i ljuljanja. Krupne (bliže) pahulje padaju brže, sitne (dalje) sporije.
-- Sneg se skuplja na vrhu otvorenih prozora i na taskbaru. Deo ivice koji je prekriven drugim prozorom ne skuplja sneg.
+- Sneg se skuplja na vrhu otvorenih prozora. Deo ivice koji je prekriven drugim prozorom ne skuplja sneg.
+- Taskbar na dnu je "tlo": na njega pada sav sneg, pa se gomila i kad je prozor maksimizovan. Ako je taskbar sakriven (auto-hide), tlo je donja ivica ekrana.
 - Kad pomeriš, minimizuješ, maksimizuješ ili zatvoriš prozor, sneg sa njega pada dole.
 - Maksimizovani prozori (ivica na samom vrhu ekrana) ne skupljaju sneg, da bi se video sneg kako pada.
 - Kad je preko monitora aplikacija na celom ekranu (igra, video, F11 u browseru), sneg se na tom monitoru pauzira.
 - Ikonica pahulje u system trayu (desni klik):
-  - **Sneg uključen**: pali i gasi sneg (isto radi i dupli klik na ikonicu)
+  - **Sneg uključen**: pali i gasi sneg (isto radi dupli klik na ikonicu i prečica **Ctrl+Alt+S** bilo gde)
   - **Jačina snega**: Slabo, Srednje, Mećava
   - **Otresi sneg sa prozora**: sav nagomilani sneg padne odjednom
+  - **Napredno → Prikaži FPS i CPU**: u gornjem levom uglu glavnog monitora piše koliko sličica u sekundi ide i koliko procesora troši aplikacija
+  - **Napredno → Kompatibilni režim crtanja**: stari, sporiji način crtanja, za slučaj da brzi ne radi na nekoj grafici
   - **Izlaz**
 - Podešavanja se pamte u `%AppData%\DesktopSnow\settings.json`.
 
@@ -77,13 +80,18 @@ Da se pokreće sa Windowsom: `Win + R`, upiši `shell:startup` i tu stavi preči
 
 ## Kako radi
 
-- `OverlayWindow.cs`: za svaki monitor po jedan providan prozor, uvek na vrhu, sa stilovima `WS_EX_LAYERED | WS_EX_TRANSPARENT` (klikovi prolaze) i `WS_EX_TOOLWINDOW` (nije u taskbaru ni u Alt+Tab). Crta se u fizičkim pikselima, pa radi i sa različitim skaliranjem (DPI) na monitorima.
+- `OverlayWindow.cs`: za svaki monitor po jedan providan prozor, uvek na vrhu, sa stilovima `WS_EX_LAYERED | WS_EX_TRANSPARENT` (klikovi prolaze) i `WS_EX_TOOLWINDOW` (nije u taskbaru ni u Alt+Tab). Providnost ide preko DWM-a (`DwmExtendFrameIntoClientArea`), pa se sve crta na GPU-u. Pahulje iste providnosti su jedna geometrija, pa je sličica svega nekoliko poziva crtanja. Crta se u fizičkim pikselima, pa radi i sa različitim skaliranjem (DPI) na monitorima.
 - `WindowScanner.cs`: oko 10 puta u sekundi prolazi kroz prozore (`EnumWindows`, redom po z-orderu) i uzima stvarne granice prozora preko `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`. Preskače nevidljive, minimizovane i "cloaked" prozore i sopstvene prozore. Taskbar (`Shell_TrayWnd`, `Shell_SecondaryTrayWnd`) se uvek računa.
 - `SnowEngine.cs`: pahulje, vetar i visinska mapa snega za svaku ivicu prozora (kolone od ~3 px). Sneg se razliva kad je nagib prestrm i tanji je na krajevima prozora.
 - `SnowController.cs`: tajmer od ~30 sličica u sekundi, praćenje promene monitora i komande iz traya.
 - `TrayIcon.cs`: ikonica i meni (WinForms `NotifyIcon`), ikonica pahulje se crta u kodu.
 
 Brzinu animacije menjaš konstantom `FrameIntervalMs` u `SnowController.cs`, a jačine snega u `SnowEngine.cs` (odeljak "Jačina snega").
+
+## Ako nešto ne radi
+
+- **Ekran postane crn ili čudno obojen:** pritisni **Ctrl+Alt+S** da ugasiš sneg, pa u trayu uključi **Napredno → Kompatibilni režim crtanja** i ponovo upali sneg.
+- **Laguje:** uključi **Napredno → Prikaži FPS i CPU** i javi brojeve, rezoluciju i broj monitora.
 
 ## Build van Windowsa
 
