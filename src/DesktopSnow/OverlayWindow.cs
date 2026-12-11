@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -55,28 +56,98 @@ internal sealed class OverlayWindow : Window
 
     private Native.RECT Bounds => engine.Monitors[monitorIndex].Bounds;
 
+    private const long ClickThroughStyles =
+        Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE;
+
+    private bool interactive;
+    private bool probing;
+
+    public IntPtr Handle => hwnd;
+
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
         hwnd = new WindowInteropHelper(this).Handle;
+        var source = HwndSource.FromHwnd(hwnd);
+        source?.AddHook(WndProc);
 
         if (!compat)
         {
             // Providna pozadina koju DWM slaže direktno sa GPU površine.
-            if (HwndSource.FromHwnd(hwnd) is { CompositionTarget: { } target })
+            if (source is { CompositionTarget: { } target })
                 target.BackgroundColor = Colors.Transparent;
             var margins = new Native.MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
             Native.DwmExtendFrameIntoClientArea(hwnd, ref margins);
         }
 
+        EnsureClickThrough();
+        ApplyBounds();
+    }
+
+    /// <summary>
+    /// Ponovo postavlja stilove zbog kojih klikovi prolaze kroz prozor (WPF ume da ih prepiše).
+    /// </summary>
+    public void EnsureClickThrough()
+    {
+        if (hwnd == IntPtr.Zero) return;
         long ex = Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE);
-        ex |= Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE;
-        Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, ex);
+        long want = ex | ClickThroughStyles;
+        if (interactive) want &= ~Native.WS_EX_TRANSPARENT;
+        if (want != ex) Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, want);
 
         // U brzom režimu je layered stil tu samo da bi klikovi prolazili kroz prozor.
         if (!compat)
             Native.SetLayeredWindowAttributes(hwnd, 0, 255, Native.LWA_ALPHA);
+    }
 
-        ApplyBounds();
+    /// <summary>
+    /// Proverava da li ovaj prozor hvata miš tamo gde ne bi smeo (van režima igre).
+    /// Windows za prozor kroz koji klikovi prolaze ne vraća njega iz WindowFromPoint.
+    /// </summary>
+    public bool BlocksInput()
+    {
+        if (hwnd == IntPtr.Zero || interactive || !IsVisible) return false;
+        var b = Bounds;
+        // Za vreme provere isključujemo rezervni odgovor na WM_NCHITTEST, da bi se videlo
+        // da li sami stilovi propuštaju klikove (drugi programi ne vide taj odgovor).
+        probing = true;
+        try
+        {
+            for (int i = 1; i <= 3; i++)
+            {
+                var pt = new Native.POINT { X = b.Left + b.Width * i / 4, Y = b.Top + b.Height * i / 4 };
+                var hit = Native.WindowFromPoint(pt);
+                if (hit != IntPtr.Zero && Native.GetAncestor(hit, Native.GA_ROOT) == hwnd) return true;
+            }
+            return false;
+        }
+        finally
+        {
+            probing = false;
+        }
+    }
+
+    private IntPtr WndProc(IntPtr h, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        switch (msg)
+        {
+            case Native.WM_NCHITTEST when !interactive && !probing:
+                // Rezerva: miš nikad ne "pogađa" ovaj prozor van režima igre.
+                handled = true;
+                return new IntPtr(Native.HTTRANSPARENT);
+
+            case Native.WM_STYLECHANGING when (int)wParam == Native.GWL_EXSTYLE:
+                // Ne damo nikome (ni samom WPF-u) da skine stilove za prolaz klikova.
+                var ss = Marshal.PtrToStructure<Native.STYLESTRUCT>(lParam);
+                uint want = ss.StyleNew | (uint)ClickThroughStyles;
+                if (interactive) want &= ~(uint)Native.WS_EX_TRANSPARENT;
+                if (want != ss.StyleNew)
+                {
+                    ss.StyleNew = want;
+                    Marshal.StructureToPtr(ss, lParam, false);
+                }
+                break;
+        }
+        return IntPtr.Zero;
     }
 
     /// <summary>Postavlja prozor tačno preko monitora, u fizičkim pikselima.</summary>
@@ -99,15 +170,13 @@ internal sealed class OverlayWindow : Window
     public void Redraw() => view.InvalidateVisual();
 
     /// <summary>U režimu igre prozor prima miš (klikovi više ne prolaze do prozora ispod).</summary>
-    public void SetInteractive(bool interactive)
+    public void SetInteractive(bool on)
     {
-        if (hwnd == IntPtr.Zero) return;
-        long ex = Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE);
-        ex = interactive ? ex & ~Native.WS_EX_TRANSPARENT : ex | Native.WS_EX_TRANSPARENT;
-        Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, ex);
-        IsHitTestVisible = interactive;
-        view.IsHitTestVisible = interactive;
-        Cursor = interactive ? System.Windows.Input.Cursors.Hand : null;
+        interactive = on;
+        EnsureClickThrough();
+        IsHitTestVisible = on;
+        view.IsHitTestVisible = on;
+        Cursor = on ? System.Windows.Input.Cursors.Hand : null;
     }
 }
 

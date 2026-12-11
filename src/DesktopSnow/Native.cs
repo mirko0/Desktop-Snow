@@ -83,6 +83,20 @@ internal static class Native
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
+    [DllImport("user32.dll")] public static extern void DisableProcessWindowsGhosting();
+    public const uint GA_ROOT = 2;
+    public const int WM_NCHITTEST = 0x0084;
+    public const int WM_STYLECHANGING = 0x007C;
+    public const int HTTRANSPARENT = -1;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct STYLESTRUCT
+    {
+        public uint StyleOld;
+        public uint StyleNew;
+    }
 
     [DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS margins);
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attribute, out RECT value, int size);

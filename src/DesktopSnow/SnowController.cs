@@ -91,7 +91,7 @@ internal sealed class SnowController : IDisposable
         CloseOverlays();
         engine.SetMonitors(Native.GetMonitors());
         for (int i = 0; i < engine.Monitors.Count; i++)
-            overlays.Add(new OverlayWindow(engine, i, settings.CompatRender));
+            overlays.Add(new OverlayWindow(engine, i, !settings.FastRender));
     }
 
     private void CloseOverlays()
@@ -114,6 +114,7 @@ internal sealed class SnowController : IDisposable
         }
         clock.Restart();
         lastT = 0;
+        raiseAcc = 1.6; // prva provera klikova odmah posle pokretanja
         ResetStats();
         timer.Start();
     }
@@ -161,6 +162,7 @@ internal sealed class SnowController : IDisposable
         {
             raiseAcc = 0;
             foreach (var o in overlays) o.Raise();
+            if (CheckClickThrough()) return;
         }
 
         if (engine.GameMode) PollGameInput(dt);
@@ -182,6 +184,35 @@ internal sealed class SnowController : IDisposable
             }
             o.Redraw();
         }
+    }
+
+    /// <summary>
+    /// Bezbednosna provera: ako sneg ipak hvata klikove (a nije režim igre), prvo vrati stilove,
+    /// pa pređi na kompatibilni režim, a ako ni to ne pomogne, ugasi sneg.
+    /// Vraća true ako su prozori ponovo napravljeni.
+    /// </summary>
+    private bool CheckClickThrough()
+    {
+        if (engine.GameMode) return false;
+        bool blocking = false;
+        foreach (var o in overlays)
+        {
+            o.EnsureClickThrough();
+            if (o.BlocksInput()) blocking = true;
+        }
+        if (!blocking) return false;
+
+        if (settings.FastRender)
+        {
+            SetFastRender(false);
+            tray?.Notify("Brzi režim crtanja je blokirao klikove, pa sam prešao na kompatibilni.");
+        }
+        else
+        {
+            SetEnabled(false);
+            tray?.Notify("Sneg je blokirao klikove, pa sam ga ugasio. Uključiš ga iz menija ili sa Ctrl+Alt+S.");
+        }
+        return true;
     }
 
     private static bool KeyDown(int vk) => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
@@ -225,7 +256,7 @@ internal sealed class SnowController : IDisposable
         var cpu = process.TotalProcessorTime;
         double cpuPct = (cpu - statsCpu).TotalSeconds / statsAcc / Environment.ProcessorCount * 100.0;
         double fps = statsFrames / statsAcc;
-        string mode = settings.CompatRender ? "kompatibilni" : "brzi";
+        string mode = settings.FastRender ? "brzi (probno)" : "kompatibilni";
         engine.StatsText = $"{fps:0} FPS  ·  CPU {cpuPct:0.0}%  ·  {engine.Flakes.Count} pahulja  ·  crtanje: {mode}";
 
         statsCpu = cpu;
@@ -286,9 +317,11 @@ internal sealed class SnowController : IDisposable
         tray?.Refresh();
     }
 
-    public void ToggleCompatRender()
+    public void ToggleFastRender() => SetFastRender(!settings.FastRender);
+
+    private void SetFastRender(bool on)
     {
-        settings.CompatRender = !settings.CompatRender;
+        settings.FastRender = on;
         settings.Save();
         SetGameMode(false);
         timer.Stop();

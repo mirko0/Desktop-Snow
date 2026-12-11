@@ -41,7 +41,7 @@ internal sealed class TrayIcon : IDisposable
         plowMenu.DropDownItems.AddRange(new ToolStripItem[] { plowsItem, sendPlowsItem });
 
         statsItem = new ToolStripMenuItem("Prikaži FPS i CPU", null, (_, _) => controller.ToggleStats());
-        compatItem = new ToolStripMenuItem("Kompatibilni režim crtanja (sporiji)", null, (_, _) => controller.ToggleCompatRender());
+        compatItem = new ToolStripMenuItem("Brzi režim crtanja (probno)", null, (_, _) => controller.ToggleFastRender());
         var advancedMenu = new ToolStripMenuItem("Napredno");
         advancedMenu.DropDownItems.AddRange(new ToolStripItem[] { statsItem, compatItem });
         var exitItem = new ToolStripMenuItem("Izlaz", null, (_, _) => controller.Exit());
@@ -81,8 +81,13 @@ internal sealed class TrayIcon : IDisposable
         statsItem.Checked = s.ShowStats;
         plowsItem.Checked = s.Plows;
         gameItem.Checked = controller.GameMode;
-        compatItem.Checked = s.CompatRender;
+        compatItem.Checked = s.FastRender;
         icon.Text = s.Enabled ? "Sneg na desktopu" : "Sneg na desktopu (pauza)";
+    }
+
+    public void Notify(string text)
+    {
+        icon.ShowBalloonTip(6000, "Sneg na desktopu", text, ToolTipIcon.Info);
     }
 
     public void Dispose()

@@ -28,7 +28,7 @@ Prozor sa snegom je providan i klikovi prolaze kroz njega, tako da normalno radi
   - **Čistači snega → Čistači snega sami dolaze**: pali i gasi automatske kamione
   - **Čistači snega → Pošalji čistače odmah**: kamion krene na svaku ivicu gde ima snega
   - **Napredno → Prikaži FPS i CPU**: u gornjem levom uglu glavnog monitora piše koliko sličica u sekundi ide i koliko procesora troši aplikacija
-  - **Napredno → Kompatibilni režim crtanja**: stari, sporiji način crtanja, za slučaj da brzi ne radi na nekoj grafici
+  - **Napredno → Brzi režim crtanja (probno)**: crtanje preko grafičke karte, brže na velikim ekranima. Podrazumevano je isključeno. Ako bi sneg u tom režimu počeo da hvata klikove, aplikacija to sama primeti za par sekundi i vrati se na običan režim
   - **Izlaz**
 - Podešavanja se pamte u `%AppData%\DesktopSnow\settings.json`.
 
@@ -101,7 +101,8 @@ Brzinu animacije menjaš konstantom `FrameIntervalMs` u `SnowController.cs`, a j
 
 ## Ako nešto ne radi
 
-- **Ekran postane crn ili čudno obojen:** pritisni **Ctrl+Alt+S** da ugasiš sneg, pa u trayu uključi **Napredno → Kompatibilni režim crtanja** i ponovo upali sneg.
+- **Ne možeš da klikneš ništa (taskbar, prozori):** pritisni **Ctrl+Alt+S** da ugasiš sneg. Ako ni to ne radi, ugasi `DesktopSnow.exe` u Task Manageru (Ctrl+Shift+Esc). Aplikacija i sama proverava na svake 2 sekunde da li hvata klikove i ugasi se ako je tako.
+- **Ekran postane crn ili čudno obojen:** pritisni **Ctrl+Alt+S** da ugasiš sneg, pa u trayu isključi **Napredno → Brzi režim crtanja** i ponovo upali sneg.
 - **Laguje:** uključi **Napredno → Prikaži FPS i CPU** i javi brojeve, rezoluciju i broj monitora.
 
 ## Build van Windowsa
