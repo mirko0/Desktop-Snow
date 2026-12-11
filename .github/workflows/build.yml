@@ -1,0 +1,45 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write  # potrebno samo za pravljenje Release-a na tagu
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish (jedan .exe, radi bez instaliranog .NET-a)
+        run: >
+          dotnet publish src/DesktopSnow/DesktopSnow.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -o publish
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path publish/DesktopSnow.exe, README.md -DestinationPath DesktopSnow-win-x64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesktopSnow-win-x64
+          path: publish/DesktopSnow.exe
+
+      - name: GitHub Release (samo za tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$env:GITHUB_REF_NAME" DesktopSnow-win-x64.zip --title "Sneg na desktopu $env:GITHUB_REF_NAME" --generate-notes

@@ -18,7 +18,25 @@ Prozor sa snegom je providan i klikovi prolaze kroz njega, tako da normalno radi
   - **Izlaz**
 - Podešavanja se pamte u `%AppData%\DesktopSnow\settings.json`.
 
-## Šta ti treba
+## Preuzimanje gotovog programa
+
+Ne moraš da buildaš kod:
+
+- **Release:** na stranici [Releases](../../releases) skini `DesktopSnow-win-x64.zip`, raspakuj i pokreni `DesktopSnow.exe`.
+- **Najnoviji build sa grane main:** na kartici [Actions](../../actions) otvori poslednje zeleno pokretanje i skini artefakt `DesktopSnow-win-x64` (treba da budeš ulogovan na GitHub).
+
+Program radi bez instaliranog .NET-a. Pošto `.exe` nije digitalno potpisan, Windows SmartScreen može da prikaže upozorenje: klikni **More info** pa **Run anyway**.
+
+Novi Release se pravi automatski kad se pushuje tag koji počinje sa `v`:
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+## Build iz koda
+
+### Šta ti treba
 
 - Windows 10 ili 11
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (za build i `dotnet run`)
@@ -31,7 +49,7 @@ dotnet --list-sdks
 
 Treba da vidiš red koji počinje sa `8.0`.
 
-## Pokretanje
+### Pokretanje
 
 Iz korena repoa:
 
@@ -41,7 +59,7 @@ dotnet run --project src/DesktopSnow -c Release
 
 Sneg odmah počinje da pada, a pahulja se pojavi u trayu (možda je u skrivenim ikonicama, strelica `^`).
 
-## Pravljenje .exe fajla
+### Pravljenje .exe fajla
 
 Jedan `.exe` kome treba instaliran .NET 8 Desktop Runtime:
 
